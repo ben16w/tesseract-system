@@ -1,0 +1,28 @@
+---
+- name: Cleanup
+  hosts: all
+  gather_facts: false
+  ignore_unreachable: true
+  vars_files:
+    - ../../defaults/main.yml
+    - vars.yml
+  tasks:
+    - name: Stop autofs so it cannot remount shares.
+      ansible.builtin.service:
+        name: autofs
+        state: stopped
+      failed_when: false
+
+    - name: Lazily unmount autofs CIFS shares.
+      loop: "{{ shares_mounts }}"
+      ansible.builtin.command:
+        cmd: umount -l {{ shares_path }}/{{ item.name }}
+      register: shares_umount
+      changed_when: shares_umount.rc == 0
+      failed_when: false
+
+    - name: Stop Samba before container destroy.
+      ansible.builtin.service:
+        name: smbd
+        state: stopped
+      failed_when: false

@@ -1,0 +1,16 @@
+---
+- name: Cleanup
+  hosts: all
+  gather_facts: false
+  ignore_unreachable: true
+  vars_files:
+    - ../../defaults/main.yml
+    - vars.yml
+  tasks:
+    - name: Lazily unmount mergerfs filesystem.
+      when: mergerfs_path is not none
+      ansible.builtin.command:
+        cmd: umount -l {{ mergerfs_path }}
+      register: mergerfs_umount
+      changed_when: mergerfs_umount.rc == 0
+      failed_when: false
