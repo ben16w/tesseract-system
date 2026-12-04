@@ -68,6 +68,7 @@
       MIRROR_BACKUP_DESTINATION="{{ mirror_backup_destination }}"
       LOG_FILE="{{ mirror_backup_log_file }}"
       EMAIL_USERNAME="{{ tesseract_email_username }}"
+      MIRROR_BACKUP_IGNORE_CONTAINERS="{{ mirror_backup_ignore_containers | join(' ') }}"
 
 - name: Add cron job for mirror backup script.
   ansible.builtin.cron:

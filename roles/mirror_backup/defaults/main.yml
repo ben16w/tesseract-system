@@ -16,6 +16,10 @@ mirror_backup_paths: []
 
 mirror_backup_destination: /media/backups
 
+# Container name globs skipped when stopping/starting Docker for backup.
+# Example: ["Wolf-UI*", "WolfXFCE*"]
+mirror_backup_ignore_containers: []
+
 mirror_backup_minute: 0
 mirror_backup_hour: 0
 mirror_backup_day: "*"
