@@ -1,0 +1,21 @@
+---
+
+- name: Install tlp.
+  ansible.builtin.apt:
+    name: tlp
+    state: present
+
+- name: Configure tlp.
+  notify: restart tlp
+  ansible.builtin.template:
+    src: 00-tesseract-tlp.conf.j2
+    dest: /etc/tlp.d/00-tesseract.conf
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Manage tlp service.
+  ansible.builtin.service:
+    name: tlp
+    state: "{{ 'started' if base_tlp_enabled else 'stopped' }}"
+    enabled: "{{ base_tlp_enabled }}"

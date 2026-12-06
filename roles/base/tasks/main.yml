@@ -69,5 +69,8 @@
 - name: Configure unattended-upgrades.
   ansible.builtin.import_tasks: unattended_upgrades.yml
 
+- name: Configure tlp.
+  ansible.builtin.import_tasks: tlp.yml
+
 - name: Configure logrotate.
   ansible.builtin.import_tasks: logrotate.yml

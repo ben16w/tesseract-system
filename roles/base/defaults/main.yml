@@ -11,6 +11,11 @@ tesseract_hostname: ~
 base_unattended_upgrades_enabled: true
 base_unattended_upgrades_automatic_reboot: false
 
+base_tlp_enabled: true
+base_tlp_driver_denylist: []
+base_tlp_device_denylist: []
+base_tlp_usb_autosuspend: true
+
 base_timezone: Europe/London
 
 base_fail2ban_bantime: 1h

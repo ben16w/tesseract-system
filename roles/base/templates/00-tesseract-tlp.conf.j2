@@ -1,0 +1,6 @@
+# Managed by tesseract.system.base
+RUNTIME_PM_DRIVER_DENYLIST="amdgpu mei_me nouveau nvidia xhci_hcd{% for driver in base_tlp_driver_denylist %} {{ driver }}{% endfor %}"
+{% if base_tlp_device_denylist | length > 0 %}
+RUNTIME_PM_DENYLIST="{{ base_tlp_device_denylist | join(' ') }}"
+{% endif %}
+USB_AUTOSUSPEND={{ 1 if base_tlp_usb_autosuspend else 0 }}

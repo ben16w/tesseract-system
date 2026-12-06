@@ -11,3 +11,10 @@
   ansible.builtin.service:
     name: fail2ban
     state: restarted
+
+- name: Restart tlp.
+  listen: restart tlp
+  ansible.builtin.service:
+    name: tlp
+    state: restarted
+

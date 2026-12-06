@@ -19,6 +19,14 @@
         base_unattended_upgrades_svc.status.ActiveState != 'active'
         or base_unattended_upgrades_svc.status.UnitFileState != 'enabled'
 
+    - name: Check tlp service is enabled and running.
+      ansible.builtin.systemd:
+        name: tlp
+      register: base_tlp_svc
+      failed_when: >-
+        base_tlp_svc.status.ActiveState != 'active'
+        or base_tlp_svc.status.UnitFileState != 'enabled'
+
     - name: Check sshd service is running.
       ansible.builtin.systemd:
         name: ssh
