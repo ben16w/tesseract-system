@@ -20,6 +20,7 @@
     clean: true
     autoremove: true
     update_cache: false
+  changed_when: false
 
 - name: Remove unused packages.
   ansible.builtin.apt:
