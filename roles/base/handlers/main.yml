@@ -17,4 +17,3 @@
   ansible.builtin.service:
     name: tlp
     state: restarted
-
