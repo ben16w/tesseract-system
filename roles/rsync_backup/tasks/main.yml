@@ -3,6 +3,7 @@
 - name: Assert that all required inputs have been provided.
   ansible.builtin.assert:
     that:
+      - tesseract_hostname is not none
       - tesseract_email_host is not none
       - tesseract_email_port is not none
       - tesseract_email_username is not none
@@ -39,7 +40,7 @@
 
 - name: Create backup destination directory if it does not exist
   ansible.builtin.file:
-    path: "{{ rsync_backup_destination }}"
+    path: "{{ rsync_backup_destination }}/{{ tesseract_hostname }}"
     state: directory
     owner: root
     group: root
@@ -65,7 +66,7 @@
     group: root
     mode: '0644'
     block: |
-      RSYNC_BACKUP_DESTINATION="{{ rsync_backup_destination }}"
+      RSYNC_BACKUP_DESTINATION="{{ rsync_backup_destination }}/{{ tesseract_hostname }}"
       RSYNC_BACKUP_MAX_BACKUPS="{{ rsync_backup_max_backups }}"
       LOG_FILE="{{ rsync_backup_log_file }}"
       EMAIL_USERNAME="{{ tesseract_email_username }}"

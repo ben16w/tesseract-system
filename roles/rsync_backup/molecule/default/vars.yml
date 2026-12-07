@@ -1,4 +1,5 @@
 ---
+tesseract_hostname: instance
 tesseract_email_username: "email@email.com"
 tesseract_email_host: "email.com"
 tesseract_email_port: "465"

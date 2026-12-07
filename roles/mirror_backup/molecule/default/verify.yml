@@ -32,6 +32,6 @@
 
     - name: Verify that the backup directories exist.
       ansible.builtin.stat:
-        path: "{{ mirror_backup_destination }}/data-backup"
+        path: "{{ mirror_backup_destination }}/{{ tesseract_hostname }}/data-backup"
       register: backup_directories
       failed_when: backup_directories.stat.exists is false

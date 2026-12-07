@@ -1,5 +1,7 @@
 ---
 
+tesseract_hostname: ~
+
 rsync_backup_log_file: /var/log/tesseract.log
 
 rsync_backup_scripts_repo: https://github.com/ben16w/tesseract-common.git

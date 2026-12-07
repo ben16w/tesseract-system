@@ -48,7 +48,7 @@
 
     - name: Verify that the backup directories exist.
       ansible.builtin.stat:
-        path: "{{ local_backup_destination }}/{{ item }}"
+        path: "{{ local_backup_destination }}/{{ tesseract_hostname }}/{{ item }}"
       loop:
         - data-backup-monthly-20100101.tar.gz
         - data-backup-monthly-20200101.tar.gz
