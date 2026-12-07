@@ -6,13 +6,13 @@
       - tesseract_username is not none
       - tesseract_password is not none
       - tesseract_hostname is not none
-      - admin_password is not none
+      - tesseract_admin_password is not none
 
 - name: Set hostname.
   ansible.builtin.hostname:
     name: "{{ tesseract_hostname }}"
 
-- name: Set localhost entry in /etc/host.
+- name: Set localhost entry in /etc/hosts.
   ansible.builtin.lineinfile:
     path: /etc/hosts
     search_string: "{{ tesseract_hostname }}"
@@ -21,11 +21,10 @@
     group: root
     mode: '0644'
 
-# Set date and time?
-
 - name: Update and upgrade OS.
   ansible.builtin.apt:
     upgrade: full
+    autoremove: true
     update_cache: true
     cache_valid_time: 21600 # 6 Hours
 
@@ -34,7 +33,7 @@
     pkg:
       - python3-setuptools
       - python3-pip
-      - ntp
+      - python3-passlib
       - net-tools
       - rsync
       - unzip
@@ -42,12 +41,8 @@
       - zip
       - wakeonlan
       - openssh-server
-
-- name: Install setuptools and passlib using pip.
-  ansible.builtin.pip:
-    name:
-      - setuptools
-      - passlib
+      - iputils-ping
+      - nano
 
 - name: Set nano as default editor for root.
   ansible.builtin.lineinfile:
@@ -59,86 +54,20 @@
     group: root
     mode: '0644'
 
-- name: Set admin user.
-  ansible.builtin.user:
-    name: "{{ admin_username }}"
-    comment: "admin user"
-    shell: /bin/bash
-#   group: admin
-    groups:
-      - sudo
-    append: true
-    generate_ssh_key: true
-    password: "{{ admin_password | password_hash('sha512', 65534 | random(seed=tesseract_hostname) | string) }}"
+- name: Configure time.
+  ansible.builtin.import_tasks: time.yml
 
-- name: Ensure tesseract group exists.
-  ansible.builtin.group:
-    name: "{{ tesseract_username }}"
-    state: present
+- name: Configure users.
+  ansible.builtin.import_tasks: users.yml
 
-- name: Set tesseract user.
-  ansible.builtin.user:
-    name: "{{ tesseract_username }}"
-    comment: "tesseract user"
-    shell: /bin/bash
-    group: tesseract
-    generate_ssh_key: false
-    password: "{{ tesseract_password | password_hash('sha512', 65534 | random(seed=tesseract_hostname) | string) }}"
+- name: Configure SSH.
+  ansible.builtin.import_tasks: ssh.yml
 
-- name: Make sure tesseract is removed from sudoers.
-  ansible.builtin.command:
-    cmd: "/usr/sbin/deluser {{ tesseract_username }} sudo"
-  register: grp_change
-  failed_when: grp_change.rc not in [0, 6]
-  changed_when: grp_change.rc == 0
+- name: Configure fail2ban.
+  ansible.builtin.import_tasks: fail2ban.yml
 
-- name: Remove pi sudoers file found on RPi.
-  notify: restart sshd
-  ansible.builtin.file:
-    path: /etc/sudoers.d/010_pi-nopasswd
-    state: absent
+- name: Configure unattended-upgrades.
+  ansible.builtin.import_tasks: unattended_upgrades.yml
 
-- name: Disable root login.
-  notify: restart sshd
-  ansible.builtin.lineinfile:
-    dest: /etc/ssh/sshd_config
-    regexp: '^PermitRootLogin'
-    line: 'PermitRootLogin No'
-
-- name: Add SFTP server config.
-  no_log: true
-  notify: restart sshd
-  ansible.builtin.blockinfile:
-    path: /etc/ssh/sshd_config
-    create: true
-    owner: root
-    group: root
-    mode: '0644'
-    block: |
-      Match user {{ tesseract_username }}
-        ChrootDirectory /media
-        X11Forwarding no
-        AllowTcpForwarding no
-        ForceCommand internal-sftp
-
-
-# The stuff below should be in seperate roles.
-
-- name: Install fail2ban.
-  ansible.builtin.apt:
-    pkg:
-      - fail2ban
-
-- name: Template fail2ban configuration.
-  ansible.builtin.template:
-    src: templates/jail.local.j2
-    dest: /etc/fail2ban/jail.local
-    owner: root
-    group: root
-    mode: '0644'
-
-- name: Make sure fail2ban is enabled and started.
-  ansible.builtin.service:
-    name: fail2ban
-    state: started
-    enabled: true
+- name: Configure logrotate.
+  ansible.builtin.import_tasks: logrotate.yml

@@ -3,5 +3,11 @@
 - name: Restart sshd.
   listen: restart sshd
   ansible.builtin.service:
-    name: sshd
+    name: ssh
+    state: restarted
+
+- name: Restart fail2ban.
+  listen: restart fail2ban
+  ansible.builtin.service:
+    name: fail2ban
     state: restarted

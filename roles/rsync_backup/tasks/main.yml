@@ -3,16 +3,18 @@
 - name: Assert that all required inputs have been provided.
   ansible.builtin.assert:
     that:
-      - email_host is not none
-      - email_port is not none
-      - email_username is not none
-      - email_password is not none
+      - tesseract_email_host is not none
+      - tesseract_email_port is not none
+      - tesseract_email_username is not none
+      - tesseract_email_password is not none
 
-- name: Install msmtp and git.
-  ansible.builtin.apt:
-    pkg:
+- name: Install msmtp, git, cron and rsync.
+  ansible.builtin.package:
+    name:
       - msmtp
       - git
+      - cron
+      - rsync
     update_cache: true
 
 - name: Add msmtp email global config.
@@ -29,11 +31,11 @@
       tls_starttls off
       tls_certcheck off
       auth login
-      host "{{ email_host }}"
-      port "{{ email_port }}"
-      user "{{ email_username }}"
-      from "{{ email_username }}"
-      password "{{ email_password }}"
+      host "{{ tesseract_email_host }}"
+      port "{{ tesseract_email_port }}"
+      user "{{ tesseract_email_username }}"
+      from "{{ tesseract_email_username }}"
+      password "{{ tesseract_email_password }}"
 
 - name: Create backup destination directory if it does not exist
   ansible.builtin.file:
@@ -43,24 +45,20 @@
     group: root
     mode: '0755'
 
-- name: Create scripts directory if it does not exist.
-  ansible.builtin.file:
-    path: "{{ tesseract_files_path }}/scripts"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Git checkout scripts to scripts directory.
+- name: Git checkout common repo.
   ansible.builtin.git:
-    repo: "{{ tesseract_scripts_repo }}"
-    dest: "{{ tesseract_files_path }}/scripts"
-    version: main
+    repo: "{{ rsync_backup_scripts_repo }}"
+    dest: "{{ rsync_backup_scripts_path }}"
+    version: "{{ rsync_backup_scripts_version }}"
     force: true
+  register: download_common
+  retries: 5
+  delay: 10
+  until: download_common is succeeded
 
 - name: Write .env file.
   ansible.builtin.blockinfile:
-    path: "{{ tesseract_files_path }}/scripts/.env"
+    path: "{{ rsync_backup_scripts_path }}/{{ rsync_backup_scripts_subdir }}/.env"
     marker: "# {mark} rsync_backup ANSIBLE MANAGED BLOCK"
     create: true
     owner: root
@@ -69,8 +67,8 @@
     block: |
       RSYNC_BACKUP_DESTINATION="{{ rsync_backup_destination }}"
       RSYNC_BACKUP_MAX_BACKUPS="{{ rsync_backup_max_backups }}"
-      LOG_FILE="{{ tesseract_log_file }}"
-      EMAIL_USERNAME="{{ email_username }}"
+      LOG_FILE="{{ rsync_backup_log_file }}"
+      EMAIL_USERNAME="{{ tesseract_email_username }}"
 
 - name: Initialize an empty string for rsync backup paths.
   ansible.builtin.set_fact:
@@ -80,14 +78,21 @@
 - name: Generate string of rsync backup paths.
   ansible.builtin.set_fact:
     backup_directories_string: "{{ backup_directories_string }} {{ item }}"
-  with_items: "{{ rsync_backup_paths }}"
+  loop: "{{ rsync_backup_paths }}"
   when: rsync_backup_paths | length > 0
 
-- name: Add cron job for rsync backup script.
+- name: Ensure cron job for rsync backup script is present.
+  when: rsync_backup_paths | length > 0
   ansible.builtin.cron:
     name: "Rsync backup."
     minute: "{{ rsync_backup_minute }}"
     hour: "{{ rsync_backup_hour }}"
     day: "{{ rsync_backup_day }}"
-    job: "bash {{ tesseract_files_path }}/scripts/rsync_backup.sh{{ backup_directories_string }}"
-  when: rsync_backup_paths | length > 0
+    job: "bash {{ rsync_backup_scripts_path }}/{{ rsync_backup_scripts_subdir }}/rsync_backup.sh{{ backup_directories_string }}"
+    state: present
+
+- name: Ensure cron job for rsync backup script is absent.
+  when: rsync_backup_paths | length == 0
+  ansible.builtin.cron:
+    name: "Rsync backup."
+    state: absent

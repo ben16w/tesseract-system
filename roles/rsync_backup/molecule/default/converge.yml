@@ -1,10 +1,8 @@
 ---
 - name: Converge
   hosts: all
-  vars:
-    email_username: "email@email.com"
-    email_host: "email.com"
-    email_port: "465"
-    email_password: "password"
+  vars_files:
+    - ../../defaults/main.yml
+    - vars.yml
   roles:
-    - role: rsync_backup
+    - role: tesseract.system.rsync_backup

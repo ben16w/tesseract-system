@@ -1,34 +1,85 @@
 ---
 kind: pipeline
-type: exec
+type: docker
 name: test
-
-platform:
-  os: linux
-  arch: amd64
 
 trigger:
   event:
     - push
     - custom
 
-steps:
-  - name: lint
-    commands:
-      - make lint
+volumes:
+  - name: dockersock
+    temp: {}
 
+services:
+  - name: docker
+    image: docker:dind
+    privileged: true
+    volumes:
+      - name: dockersock
+        path: /var/run
+
+steps:
   - name: test-changed
+    image: docker:cli
+    volumes:
+      - name: dockersock
+        path: /var/run
     commands:
-      - git fetch origin
-      - make test-changed
+      - ./setup.sh
+      - apk add --upgrade expat
+      - just install-venv
+      - just lint
+      - just test-changed
     when:
       branch:
         exclude:
           - main
 
   - name: test-distros
+    image: docker:cli
+    volumes:
+      - name: dockersock
+        path: /var/run
     commands:
-      - DISTRO_LIST="debian12 ubuntu2004 ubuntu2204" make test-distros
+      - ./setup.sh
+      - apk add --upgrade expat
+      - just install-venv
+      - just lint
+      - just test-all --image debian13
+      - just test-all --image ubuntu2404
+      - just test-all --image ubuntu2604
     when:
       branch:
         - main
+
+  - name: notify
+    image: drillster/drone-email
+    settings:
+      host:
+        from_secret: EMAIL_HOST
+      username:
+        from_secret: EMAIL_USERNAME
+      password:
+        from_secret: EMAIL_PASSWORD
+      from:
+        from_secret: EMAIL_USERNAME
+      port:
+        from_secret: EMAIL_PORT
+      recipients:
+        from_secret: EMAIL_USERNAME
+      recipients_only: true
+      subject: "Drone: Build #${DRONE_BUILD_NUMBER} failed"
+      body: |
+        <p>Build #${DRONE_BUILD_NUMBER} failed!</p>
+        <ul>
+        <li>Repo: ${DRONE_REPO}</li>
+        <li>Commit: <code>${DRONE_COMMIT_SHA}</code> by ${DRONE_COMMIT_AUTHOR}</li>
+        <li>Link: <a href="${DRONE_BUILD_LINK}">${DRONE_BUILD_LINK}</a></li>
+        </ul>
+    when:
+      branch:
+        - main
+      status:
+        - failure

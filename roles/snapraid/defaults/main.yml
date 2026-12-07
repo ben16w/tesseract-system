@@ -2,11 +2,13 @@
 
 tesseract_hostname: ~
 
-snapraid_parity_disks: []
 snapraid_data_disks: []
+snapraid_parity_disks: []
 
 snapraid_version: ~ # i.e. "12.1"
 snapraid_delete_threshold: 250
+
+snapraid_cron_hour: "4,12,20"
 
 snapraid_excludes:
   - /Downloads/
@@ -25,7 +27,7 @@ snapraid_excludes:
   - "*.unrecoverable"
   - "*.!sync"
 
-email_username: ~
-email_host: ~
-email_port: ~
-email_password: ~
+tesseract_email_username: ~
+tesseract_email_host: ~
+tesseract_email_port: ~
+tesseract_email_password: ~

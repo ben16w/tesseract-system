@@ -1,31 +1,28 @@
 ---
-- name: Update repositories cache and install cryptsetup and git packages.
+- name: Update repositories cache and install cryptsetup, e2fsprogs and git.
   ansible.builtin.apt:
     name:
       - cryptsetup
+      - e2fsprogs
       - git
     update_cache: true
 
-- name: Create scripts directory if it does not exist.
-  ansible.builtin.file:
-    path: "{{ tesseract_files_path }}/scripts"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Git checkout scripts to scripts directory.
+- name: Git checkout common repo.
   ansible.builtin.git:
-    repo: "{{ tesseract_scripts_repo }}"
-    dest: "{{ tesseract_files_path }}/scripts"
-    version: main
+    repo: "{{ provision_scripts_repo }}"
+    dest: "{{ provision_scripts_path }}"
+    version: "{{ provision_scripts_version }}"
     force: true
+  register: download_common
+  retries: 5
+  delay: 10
+  until: download_common is succeeded
 
 - name: Run provision_disk script.
-  with_items: "{{ provision_volumes }}"
+  loop: "{{ provision_volumes }}"
   ansible.builtin.command:
     cmd: >
-      /bin/bash {{ tesseract_files_path }}/scripts/provision_volume.sh
+      /bin/bash {{ provision_scripts_path }}/{{ provision_scripts_subdir }}/provision_volume.sh
       {% if item.generate_data == true %}-d{% endif %}
       -s '{{ item.size }}'
       -p '{{ item.password }}'

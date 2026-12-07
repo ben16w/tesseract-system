@@ -2,30 +2,32 @@
 - name: Assert that all required inputs have been provided.
   ansible.builtin.assert:
     that:
-      - email_host is not none
-      - email_port is not none
-      - email_username is not none
-      - email_password is not none
-      - kopia_backup_bb_key_id is not none
-      - kopia_backup_bb_key is not none
-      - kopia_backup_bb_bucket is not none
+      - tesseract_email_host is not none
+      - tesseract_email_port is not none
+      - tesseract_email_username is not none
+      - tesseract_email_password is not none
+      - kopia_backup_s3_access_key is not none
+      - kopia_backup_s3_secret_key is not none
+      - kopia_backup_s3_bucket is not none
+      - kopia_backup_s3_endpoint is not none
+      - kopia_backup_s3_region is not none
       - kopia_backup_password is not none
 
-- name: Install gpg-agent.
-  ansible.builtin.package:
-    name: gpg-agent
+- name: Install python3-debian for deb822_repository.
+  ansible.builtin.apt:
+    name: python3-debian
     state: present
     update_cache: true
 
-- name: Add an Apt signing key for Kopia.
-  ansible.builtin.apt_key:
-    url: https://kopia.io/signing-key
-
-- name: Add Kopia repository into sources list.
-  ansible.builtin.apt_repository:
-    repo: deb http://packages.kopia.io/apt/ stable main
+- name: Add Kopia repository.
+  ansible.builtin.deb822_repository:
+    name: kopia
+    types: deb
+    uris: http://packages.kopia.io/apt/
+    suites: stable
+    components: main
+    signed_by: "https://kopia.io/signing-key"
     state: present
-    update_cache: true
 
 - name: Install Kopia and other required software.
   ansible.builtin.package:
@@ -34,7 +36,9 @@
       - fuse
       - msmtp
       - git
+      - cron
     state: present
+    update_cache: true
 
 - name: Add msmtp email global config.
   no_log: true
@@ -50,30 +54,26 @@
       tls_starttls off
       tls_certcheck off
       auth login
-      host "{{ email_host }}"
-      port "{{ email_port }}"
-      user "{{ email_username }}"
-      from "{{ email_username }}"
-      password "{{ email_password }}"
+      host "{{ tesseract_email_host }}"
+      port "{{ tesseract_email_port }}"
+      user "{{ tesseract_email_username }}"
+      from "{{ tesseract_email_username }}"
+      password "{{ tesseract_email_password }}"
 
-- name: Create scripts directory if it does not exist.
-  ansible.builtin.file:
-    path: "{{ tesseract_files_path }}/scripts"
-    state: directory
-    owner: root
-    group: root
-    mode: '0755'
-
-- name: Git checkout scripts to scripts directory.
+- name: Git checkout common repo.
   ansible.builtin.git:
-    repo: "{{ tesseract_scripts_repo }}"
-    dest: "{{ tesseract_files_path }}/scripts"
-    version: main
+    repo: "{{ kopia_backup_scripts_repo }}"
+    dest: "{{ kopia_backup_scripts_path }}"
+    version: "{{ kopia_backup_scripts_version }}"
     force: true
+  register: download_common
+  retries: 5
+  delay: 10
+  until: download_common is succeeded
 
 - name: Write .env file.
   ansible.builtin.blockinfile:
-    path: "{{ tesseract_files_path }}/scripts/.env"
+    path: "{{ kopia_backup_scripts_path }}/{{ kopia_backup_scripts_subdir }}/.env"
     marker: "# {mark} kopia_backup ANSIBLE MANAGED BLOCK"
     create: true
     owner: root
@@ -82,10 +82,11 @@
     block: |
       KOPIA_BACKUP_LOG_DIR="{{ kopia_backup_log_dir }}"
       KOPIA_BACKUP_LOG_LEVEL="{{ kopia_backup_log_level }}"
+      KOPIA_BACKUP_VERIFY_ENABLED="{{ kopia_backup_verify_enabled }}"
       KOPIA_BACKUP_VERIFY_PERCENT="{{ kopia_backup_verify_percent }}"
       KOPIA_BACKUP_PARALLELISM="{{ kopia_backup_parallelism }}"
-      LOG_FILE="{{ tesseract_log_file }}"
-      EMAIL_USERNAME="{{ email_username }}"
+      LOG_FILE="{{ kopia_backup_log_file }}"
+      EMAIL_USERNAME="{{ tesseract_email_username }}"
 
 - name: Make sure kopia logging directory exists.
   ansible.builtin.file:
@@ -102,10 +103,12 @@
   no_log: true
   ansible.builtin.command:
     cmd: >
-      kopia repository connect b2
-      --bucket={{ kopia_backup_bb_bucket }}
-      --key-id={{ kopia_backup_bb_key_id }}
-      --key={{ kopia_backup_bb_key }}
+      kopia repository connect s3
+      --bucket={{ kopia_backup_s3_bucket }}
+      --endpoint={{ kopia_backup_s3_endpoint }}
+      --region={{ kopia_backup_s3_region }}
+      --access-key={{ kopia_backup_s3_access_key }}
+      --secret-access-key={{ kopia_backup_s3_secret_key }}
       --password={{ kopia_backup_password }}
 
 - name: Set Kopia policies for paths.
@@ -119,8 +122,9 @@
       --keep-annual {{ item.keep_years | default("0", true) }}
       --keep-latest {{ item.keep_latest | default("8", true) }}
       {{ item.path }}
-  with_items: "{{ kopia_backup_paths }}"
+  loop: "{{ kopia_backup_paths }}"
   when: kopia_backup_paths | length > 0
+  changed_when: true
 
 - name: Set Kopia ignore policies for paths.
   ansible.builtin.command:
@@ -128,8 +132,9 @@
       kopia policy set
       {% for path in kopia_backup_ignored %} --add-ignore {{ path }}{% endfor %}
       {{ item.path }}
-  with_items: "{{ kopia_backup_paths }}"
+  loop: "{{ kopia_backup_paths }}"
   when: kopia_backup_ignored | length > 0
+  changed_when: true
 
 - name: Initialize an empty string for Kopia backup paths.
   ansible.builtin.set_fact:
@@ -139,14 +144,21 @@
 - name: Generate string of Kopia backup paths.
   ansible.builtin.set_fact:
     kopia_backup_paths_string: "{{ kopia_backup_paths_string }} {{ item.path }}"
-  with_items: "{{ kopia_backup_paths }}"
+  loop: "{{ kopia_backup_paths }}"
   when: kopia_backup_paths | length > 0
 
-- name: Add paths for backup to cron.
+- name: Ensure Kopia backup cron job is present.
+  when: kopia_backup_paths | length > 0
   ansible.builtin.cron:
     name: "Kopia backup."
     minute: "{{ kopia_backup_minute }}"
     hour: "{{ kopia_backup_hour }}"
     day: "{{ kopia_backup_day }}"
-    job: "bash {{ tesseract_files_path }}/scripts/kopia_backup.sh{{ kopia_backup_paths_string }}"
-  when: kopia_backup_paths | length > 0
+    job: "bash {{ kopia_backup_scripts_path }}/{{ kopia_backup_scripts_subdir }}/kopia_backup.sh{{ kopia_backup_paths_string }}"
+    state: present
+
+- name: Ensure Kopia backup cron job is absent.
+  when: kopia_backup_paths | length == 0
+  ansible.builtin.cron:
+    name: "Kopia backup."
+    state: absent
