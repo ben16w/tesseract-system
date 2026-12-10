@@ -1,3 +1,7 @@
 {% for item in shares_mounts %}
-{{ shares_path }}/{{ item.name }} -fstype=cifs,{{ (item.read_only == false) | ternary('rw', 'ro') }},credentials=/root/.smbcredentials,vers=3.0,uid={{ created_tesseract_user.uid }},gid={{ created_tesseract_user.group }},file_mode=0755,dir_mode=0755,exec ://{{ shares_host }}/{{ item.name }}
+{% set options = shares_mount_options + (item.options | default([])) + (['fsc'] if item.caching | default(false) else []) %}
+{% set mode = (item.read_only == false) | ternary('rw', 'ro') %}
+{{ shares_path }}/{{ item.name }} \
+  -fstype=cifs,{{ mode }},credentials=/root/.smbcredentials,uid={{ created_tesseract_user.uid }},gid={{ created_tesseract_user.group }},{{ options | join(',') }} \
+  ://{{ shares_host }}/{{ item.name }}
 {% endfor %}

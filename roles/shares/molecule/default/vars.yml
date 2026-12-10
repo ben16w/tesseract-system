@@ -6,3 +6,6 @@ shares_password: password
 shares_mounts:
   - name: public
     read_only: false
+    options:
+      - actimeo=60
+      - closetimeo=5

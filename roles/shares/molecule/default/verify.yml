@@ -21,3 +21,16 @@
       ansible.builtin.assert:
         that:
           - share_file.stdout | trim == 'hello from share'
+
+    - name: Read active mount options for the share.
+      ansible.builtin.command:
+        cmd: findmnt -n -t cifs -o OPTIONS {{ shares_path }}/public
+      register: share_mount
+      changed_when: false
+
+    - name: Assert default and per-mount options are applied.
+      ansible.builtin.assert:
+        that:
+          - "'nouser_xattr' in share_mount.stdout"
+          - "'actimeo=60' in share_mount.stdout"
+          - "'closetimeo=5' in share_mount.stdout"

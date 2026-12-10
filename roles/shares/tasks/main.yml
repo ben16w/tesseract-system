@@ -15,6 +15,38 @@
       - autofs
     update_cache: true
 
+- name: Configure cachefilesd for FS-Cache mounts.
+  when: shares_mounts | selectattr('caching', 'defined') | selectattr('caching') | list | length > 0
+  block:
+    - name: Install cachefilesd.
+      ansible.builtin.apt:
+        name: cachefilesd
+        state: present
+
+    - name: Enable the cachefilesd daemon.
+      ansible.builtin.lineinfile:
+        path: /etc/default/cachefilesd
+        search_string: 'RUN='
+        line: 'RUN=yes'
+      notify: restart cachefilesd
+
+    - name: Set cachefilesd free-space thresholds to cap cache size.
+      ansible.builtin.lineinfile:
+        path: /etc/cachefilesd.conf
+        search_string: "{{ item.key }} "
+        line: "{{ item.key }} {{ item.value }}"
+      loop:
+        - { key: brun, value: "{{ shares_fscache_free_percent + 2 }}%" }
+        - { key: bcull, value: "{{ shares_fscache_free_percent }}%" }
+        - { key: bstop, value: "{{ shares_fscache_free_percent - 2 }}%" }
+      notify: restart cachefilesd
+
+    - name: Start and enable cachefilesd.
+      ansible.builtin.service:
+        name: cachefilesd
+        state: started
+        enabled: true
+
 - name: Ensure tesseract user exists and get info.
   register: created_tesseract_user
   ansible.builtin.user:

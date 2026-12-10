@@ -6,3 +6,9 @@
     state: restarted
     enabled: true
   listen: restart autofs
+
+- name: Restart cachefilesd.
+  ansible.builtin.service:
+    name: cachefilesd
+    state: restarted
+  listen: restart cachefilesd

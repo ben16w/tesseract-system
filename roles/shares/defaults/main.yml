@@ -4,6 +4,17 @@ tesseract_username: ~
 
 shares_mounts: []
 
+shares_mount_options:
+  - vers=3.0
+  - file_mode=0755
+  - dir_mode=0755
+  - exec
+  - nouser_xattr
+  - max_cached_dirs=64
+
+# Free disk space (%) kept on the disk holding /var/cache/fscache.
+shares_fscache_free_percent: 30
+
 shares_path: ~
 
 shares_host: ~
