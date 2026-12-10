@@ -1,0 +1,151 @@
+---
+
+- name: Assert that all required inputs have been provided.
+  ansible.builtin.assert:
+    that:
+      - rclone_shares_host is not none
+      - rclone_shares_password is not none
+      - rclone_shares_version is not none
+      - tesseract_username is not none
+
+- name: Ensure tesseract user exists and get info.
+  register: created_tesseract_user
+  ansible.builtin.user:
+    name: "{{ tesseract_username }}"
+
+- name: Install fuse3.
+  ansible.builtin.apt:
+    pkg:
+      - fuse3
+    update_cache: true
+
+- name: Allow other users to access FUSE mounts.
+  ansible.builtin.lineinfile:
+    path: /etc/fuse.conf
+    search_string: "user_allow_other"
+    line: user_allow_other
+    create: true
+    mode: '0644'
+
+- name: Check installed rclone version.
+  ansible.builtin.command:
+    cmd: "/usr/bin/rclone version"
+  register: rclone_shares_installed
+  failed_when: false
+  changed_when: false
+
+- name: Set rclone download architecture to amd64.
+  ansible.builtin.set_fact:
+    rclone_shares_arch: amd64
+  when: ansible_facts['architecture'] == 'x86_64'
+
+- name: Set rclone download architecture to arm64.
+  ansible.builtin.set_fact:
+    rclone_shares_arch: arm64
+  when: ansible_facts['architecture'] == 'aarch64'
+
+- name: Set rclone download architecture to arm.
+  ansible.builtin.set_fact:
+    rclone_shares_arch: arm-v7
+  when: ansible_facts['architecture'] == 'armv7l'
+
+- name: Install rclone when the pinned version is missing.
+  when: >-
+    rclone_shares_installed.rc != 0
+    or ('v' ~ rclone_shares_version) not in rclone_shares_installed.stdout
+  block:
+    - name: Download rclone.
+      ansible.builtin.get_url:
+        url: "https://downloads.rclone.org/v{{ rclone_shares_version }}/\
+          rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}.zip"
+        dest: /tmp/rclone.zip
+        mode: '0644'
+        force: true
+      register: rclone_shares_download
+      retries: 5
+      delay: 10
+      until: rclone_shares_download is succeeded
+
+    - name: Unpack rclone.
+      ansible.builtin.unarchive:
+        src: /tmp/rclone.zip
+        dest: /tmp
+        remote_src: true
+        include:
+          - "rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}/rclone"
+
+    - name: Install rclone binary.
+      ansible.builtin.copy:
+        src: "/tmp/rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}/rclone"
+        dest: "/usr/bin/rclone"
+        mode: '0755'
+        remote_src: true
+
+- name: Make sure rclone config directory exists.
+  ansible.builtin.file:
+    path: "/root/.config/rclone"
+    state: directory
+    mode: '0700'
+
+- name: Check whether the rclone config exists.
+  ansible.builtin.stat:
+    path: "/root/.config/rclone/rclone.conf"
+  register: rclone_shares_config_stat
+
+# Might not update if the password changes. Delete the config and re-run.
+- name: Obscure the SMB password for rclone.
+  ansible.builtin.command:
+    cmd:
+      - "/usr/bin/rclone"
+      - obscure
+      - "{{ rclone_shares_password }}"
+  register: rclone_shares_obscured
+  changed_when: false
+  no_log: true
+  when: not rclone_shares_config_stat.stat.exists
+
+- name: Generate rclone config.
+  ansible.builtin.template:
+    src: rclone.conf.j2
+    dest: "/root/.config/rclone/rclone.conf"
+    owner: root
+    group: root
+    mode: '0600'
+  no_log: true
+  when: not rclone_shares_config_stat.stat.exists
+
+- name: Make sure rclone cache directory exists.
+  ansible.builtin.file:
+    path: "/var/cache/rclone"
+    state: directory
+    mode: '0755'
+
+- name: Make sure mount points exist.
+  loop: "{{ rclone_shares_mounts }}"
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    mode: '0755'
+
+- name: Generate rclone share units.
+  notify:
+    - reload systemd
+    - restart rclone shares
+  loop: "{{ rclone_shares_mounts }}"
+  ansible.builtin.template:
+    src: rclone-shares.service.j2
+    dest: "/etc/systemd/system/rclone-shares-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Flush handlers to make sure shares are mounted.
+  ansible.builtin.meta: flush_handlers
+
+- name: Make sure rclone shares are started.
+  loop: "{{ rclone_shares_mounts }}"
+  ansible.builtin.systemd:
+    name: "rclone-shares-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
+    state: started
+    enabled: true
+    daemon_reload: true

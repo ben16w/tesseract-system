@@ -1,0 +1,14 @@
+---
+
+tesseract_username: ~
+
+rclone_shares_version: ~
+
+rclone_shares_host: ~
+rclone_shares_password: ~
+
+rclone_shares_cache_max_size: 20G
+rclone_shares_cache_max_age: 168h
+rclone_shares_dir_cache_time: 10m
+
+rclone_shares_mounts: []

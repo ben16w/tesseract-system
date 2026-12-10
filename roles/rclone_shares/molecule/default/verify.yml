@@ -1,0 +1,23 @@
+---
+- name: Verify
+  hosts: all
+  vars_files:
+    - ../../defaults/main.yml
+    - vars.yml
+  tasks:
+    - name: Check the rclone share service is running.
+      ansible.builtin.systemd:
+        name: rclone-shares-public
+      register: rclone_shares_service
+      failed_when: rclone_shares_service.status.ActiveState != 'active'
+
+    - name: Read mounted file from the Samba share.
+      ansible.builtin.command:
+        cmd: cat /media/rclone/public/hello.txt
+      register: share_file
+      changed_when: false
+
+    - name: Assert the Samba share was mounted through rclone.
+      ansible.builtin.assert:
+        that:
+          - share_file.stdout | trim == 'hello from share'

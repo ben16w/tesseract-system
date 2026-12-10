@@ -1,0 +1,27 @@
+[Unit]
+Description=rclone VFS-cached SMB mount for {{ item.name }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStartPre=/bin/mkdir -p {{ item.path }}
+ExecStartPre=-/usr/bin/fusermount3 -uz {{ item.path }}
+ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ item.path }} \
+  --config /root/.config/rclone/rclone.conf \
+  --allow-other \
+  --uid {{ created_tesseract_user.uid }} \
+  --gid {{ created_tesseract_user.group }} \
+  --umask 0022 \
+  --vfs-cache-mode full \
+  --vfs-cache-max-size {{ item.cache_max_size | default(rclone_shares_cache_max_size) }} \
+  --vfs-cache-max-age {{ item.cache_max_age | default(rclone_shares_cache_max_age) }} \
+  --dir-cache-time {{ item.dir_cache_time | default(rclone_shares_dir_cache_time) }} \
+  --cache-dir /var/cache/rclone \
+  --log-level INFO
+ExecStop=/usr/bin/fusermount3 -uz {{ item.path }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
