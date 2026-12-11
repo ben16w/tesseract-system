@@ -3,6 +3,8 @@
 tesseract_username: ~
 
 shares_mounts: []
+#   - name: public
+#     read_only: false
 
 shares_path: ~
 

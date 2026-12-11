@@ -13,7 +13,7 @@
 
     - name: Read mounted file from the Samba share.
       ansible.builtin.command:
-        cmd: cat /media/rclone/public/hello.txt
+        cmd: cat {{ rclone_shares_path }}/public/hello.txt
       register: share_file
       changed_when: false
 

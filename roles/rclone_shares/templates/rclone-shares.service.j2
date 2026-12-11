@@ -5,21 +5,25 @@ Wants=network-online.target
 
 [Service]
 Type=notify
-ExecStartPre=/bin/mkdir -p {{ item.path }}
-ExecStartPre=-/usr/bin/fusermount3 -uz {{ item.path }}
-ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ item.path }} \
+ExecStartPre=/bin/mkdir -p {{ rclone_shares_path }}/{{ item.name }}
+ExecStartPre=-/usr/bin/fusermount3 -uz {{ rclone_shares_path }}/{{ item.name }}
+ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ rclone_shares_path }}/{{ item.name }} \
   --config /root/.config/rclone/rclone.conf \
   --allow-other \
-  --uid {{ created_tesseract_user.uid }} \
-  --gid {{ created_tesseract_user.group }} \
-  --umask 0022 \
-  --vfs-cache-mode full \
+  --uid {{ getent_passwd[tesseract_username][1] }} \
+  --gid {{ getent_passwd[tesseract_username][2] }} \
+  --umask {{ rclone_shares_umask }} \
+  --vfs-cache-mode {{ item.cache_mode | default(rclone_shares_cache_mode) }} \
   --vfs-cache-max-size {{ item.cache_max_size | default(rclone_shares_cache_max_size) }} \
   --vfs-cache-max-age {{ item.cache_max_age | default(rclone_shares_cache_max_age) }} \
-  --dir-cache-time {{ item.dir_cache_time | default(rclone_shares_dir_cache_time) }} \
+  --vfs-read-ahead {{ item.vfs_read_ahead | default(rclone_shares_vfs_read_ahead) }} \
+  --dir-cache-time {{ item.cache_dir_time | default(rclone_shares_cache_dir_time) }} \
   --cache-dir /var/cache/rclone \
+  --timeout {{ rclone_shares_timeout }} \
+  --contimeout {{ rclone_shares_contimeout }} \
+  --retries {{ rclone_shares_retries }} \
   --log-level INFO
-ExecStop=/usr/bin/fusermount3 -uz {{ item.path }}
+ExecStop=/usr/bin/fusermount3 -uz {{ rclone_shares_path }}/{{ item.name }}
 Restart=on-failure
 RestartSec=5
 

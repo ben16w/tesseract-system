@@ -4,19 +4,25 @@
   ansible.builtin.assert:
     that:
       - rclone_shares_host is not none
+      - rclone_shares_path is not none
       - rclone_shares_password is not none
       - rclone_shares_version is not none
       - tesseract_username is not none
 
-- name: Ensure tesseract user exists and get info.
-  register: created_tesseract_user
+- name: Ensure tesseract user exists.
   ansible.builtin.user:
     name: "{{ tesseract_username }}"
 
-- name: Install fuse3.
+- name: Get uid and gid of the tesseract user.
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ tesseract_username }}"
+
+- name: Install fuse3 and unzip.
   ansible.builtin.apt:
     pkg:
       - fuse3
+      - unzip
     update_cache: true
 
 - name: Allow other users to access FUSE mounts.
@@ -26,13 +32,6 @@
     line: user_allow_other
     create: true
     mode: '0644'
-
-- name: Check installed rclone version.
-  ansible.builtin.command:
-    cmd: "/usr/bin/rclone version"
-  register: rclone_shares_installed
-  failed_when: false
-  changed_when: false
 
 - name: Set rclone download architecture to amd64.
   ansible.builtin.set_fact:
@@ -49,10 +48,17 @@
     rclone_shares_arch: arm-v7
   when: ansible_facts['architecture'] == 'armv7l'
 
+- name: Check installed rclone version.
+  ansible.builtin.command:
+    cmd: "/usr/bin/rclone version"
+  register: rclone_shares_installed
+  failed_when: false
+  changed_when: false
+
 - name: Install rclone when the pinned version is missing.
   when: >-
     rclone_shares_installed.rc != 0
-    or ('v' ~ rclone_shares_version) not in rclone_shares_installed.stdout
+    or rclone_shares_version not in rclone_shares_installed.stdout
   block:
     - name: Download rclone.
       ansible.builtin.get_url:
@@ -71,8 +77,6 @@
         src: /tmp/rclone.zip
         dest: /tmp
         remote_src: true
-        include:
-          - "rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}/rclone"
 
     - name: Install rclone binary.
       ansible.builtin.copy:
@@ -87,32 +91,40 @@
     state: directory
     mode: '0700'
 
-- name: Check whether the rclone config exists.
-  ansible.builtin.stat:
-    path: "/root/.config/rclone/rclone.conf"
-  register: rclone_shares_config_stat
+# Stamp so we rewrite the config when credentials change. rclone obscure
+# output is not stable, so we cannot template the password every run.
+- name: Track rclone credentials for config updates.
+  no_log: true
+  register: rclone_shares_creds
+  ansible.builtin.copy:
+    dest: /root/.config/rclone/smb-share.stamp
+    mode: '0600'
+    content: |
+      {{ rclone_shares_host }}
+      {{ tesseract_username }}
+      {{ rclone_shares_password | hash('sha256') }}
 
-# Might not update if the password changes. Delete the config and re-run.
-- name: Obscure the SMB password for rclone.
+- name: Obscure the SMB password for rclone.  # noqa: no-handler
+  when: rclone_shares_creds is changed
+  no_log: true
+  changed_when: false
+  register: rclone_shares_obscured
   ansible.builtin.command:
-    cmd:
-      - "/usr/bin/rclone"
+    argv:
+      - /usr/bin/rclone
       - obscure
       - "{{ rclone_shares_password }}"
-  register: rclone_shares_obscured
-  changed_when: false
-  no_log: true
-  when: not rclone_shares_config_stat.stat.exists
 
-- name: Generate rclone config.
+- name: Generate rclone config.  # noqa: no-handler
+  when: rclone_shares_creds is changed
+  notify: restart rclone shares
+  no_log: true
   ansible.builtin.template:
     src: rclone.conf.j2
-    dest: "/root/.config/rclone/rclone.conf"
+    dest: /root/.config/rclone/rclone.conf
     owner: root
     group: root
     mode: '0600'
-  no_log: true
-  when: not rclone_shares_config_stat.stat.exists
 
 - name: Make sure rclone cache directory exists.
   ansible.builtin.file:
@@ -120,10 +132,16 @@
     state: directory
     mode: '0755'
 
+- name: Make sure rclone shares path exists.
+  ansible.builtin.file:
+    path: "{{ rclone_shares_path }}"
+    state: directory
+    mode: '0755'
+
 - name: Make sure mount points exist.
   loop: "{{ rclone_shares_mounts }}"
   ansible.builtin.file:
-    path: "{{ item.path }}"
+    path: "{{ rclone_shares_path }}/{{ item.name }}"
     state: directory
     mode: '0755'
 

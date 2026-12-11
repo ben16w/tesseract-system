@@ -1,7 +1,8 @@
 ---
 tesseract_username: tesseract
 rclone_shares_host: 127.0.0.1
+rclone_shares_path: /media/rclone
 rclone_shares_password: password
+rclone_shares_version: "1.76.1"
 rclone_shares_mounts:
   - name: public
-    path: /media/rclone/public
