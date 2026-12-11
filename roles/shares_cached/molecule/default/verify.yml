@@ -5,19 +5,19 @@
     - ../../defaults/main.yml
     - vars.yml
   tasks:
-    - name: Check the rclone share service is running.
+    - name: Check the shares cached service is running.
       ansible.builtin.systemd:
-        name: rclone-shares-public
-      register: rclone_shares_service
-      failed_when: rclone_shares_service.status.ActiveState != 'active'
+        name: shares-cached-public
+      register: shares_cached_service
+      failed_when: shares_cached_service.status.ActiveState != 'active'
 
     - name: Read mounted file from the Samba share.
       ansible.builtin.command:
-        cmd: cat {{ rclone_shares_path }}/public/hello.txt
+        cmd: cat {{ shares_cached_path }}/public/hello.txt
       register: share_file
       changed_when: false
 
-    - name: Assert the Samba share was mounted through rclone.
+    - name: Assert the Samba share was mounted through shares cached.
       ansible.builtin.assert:
         that:
           - share_file.stdout | trim == 'hello from share'

@@ -1,0 +1,33 @@
+---
+
+tesseract_username: ~
+
+shares_cached_version: ~
+
+shares_cached_host: ~
+shares_cached_path: ~
+shares_cached_password: ~
+
+shares_cached_cache_mode: full
+shares_cached_cache_max_size: 20G
+shares_cached_cache_max_age: 168h
+shares_cached_cache_dir_time: 10m
+shares_cached_vfs_read_ahead: 0
+
+shares_cached_umask: "0022"
+shares_cached_file_perms: "0755"
+shares_cached_dir_perms: "0755"
+shares_cached_vfs_links: false
+
+shares_cached_timeout: 5m
+shares_cached_contimeout: 1m
+shares_cached_retries: 3
+
+shares_cached_mounts: []
+#   - name: Romm
+#     cache_mode: full
+#     cache_max_size: 20G
+#     cache_max_age: 168h
+#     cache_dir_time: 10m
+#     vfs_read_ahead: 0
+#     vfs_links: false

@@ -3,10 +3,10 @@
 - name: Assert that all required inputs have been provided.
   ansible.builtin.assert:
     that:
-      - rclone_shares_host is not none
-      - rclone_shares_path is not none
-      - rclone_shares_password is not none
-      - rclone_shares_version is not none
+      - shares_cached_host is not none
+      - shares_cached_path is not none
+      - shares_cached_password is not none
+      - shares_cached_version is not none
       - tesseract_username is not none
 
 - name: Ensure tesseract user exists.
@@ -35,42 +35,42 @@
 
 - name: Set rclone download architecture to amd64.
   ansible.builtin.set_fact:
-    rclone_shares_arch: amd64
+    shares_cached_arch: amd64
   when: ansible_facts['architecture'] == 'x86_64'
 
 - name: Set rclone download architecture to arm64.
   ansible.builtin.set_fact:
-    rclone_shares_arch: arm64
+    shares_cached_arch: arm64
   when: ansible_facts['architecture'] == 'aarch64'
 
 - name: Set rclone download architecture to arm.
   ansible.builtin.set_fact:
-    rclone_shares_arch: arm-v7
+    shares_cached_arch: arm-v7
   when: ansible_facts['architecture'] == 'armv7l'
 
 - name: Check installed rclone version.
   ansible.builtin.command:
     cmd: "/usr/bin/rclone version"
-  register: rclone_shares_installed
+  register: shares_cached_installed
   failed_when: false
   changed_when: false
 
 - name: Install rclone when the pinned version is missing.
   when: >-
-    rclone_shares_installed.rc != 0
-    or rclone_shares_version not in rclone_shares_installed.stdout
+    shares_cached_installed.rc != 0
+    or shares_cached_version not in shares_cached_installed.stdout
   block:
     - name: Download rclone.
       ansible.builtin.get_url:
-        url: "https://downloads.rclone.org/v{{ rclone_shares_version }}/\
-          rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}.zip"
+        url: "https://downloads.rclone.org/v{{ shares_cached_version }}/\
+          rclone-v{{ shares_cached_version }}-linux-{{ shares_cached_arch }}.zip"
         dest: /tmp/rclone.zip
         mode: '0644'
         force: true
-      register: rclone_shares_download
+      register: shares_cached_download
       retries: 5
       delay: 10
-      until: rclone_shares_download is succeeded
+      until: shares_cached_download is succeeded
 
     - name: Unpack rclone.
       ansible.builtin.unarchive:
@@ -80,7 +80,7 @@
 
     - name: Install rclone binary.
       ansible.builtin.copy:
-        src: "/tmp/rclone-v{{ rclone_shares_version }}-linux-{{ rclone_shares_arch }}/rclone"
+        src: "/tmp/rclone-v{{ shares_cached_version }}-linux-{{ shares_cached_arch }}/rclone"
         dest: "/usr/bin/rclone"
         mode: '0755'
         remote_src: true
@@ -95,29 +95,29 @@
 # output is not stable, so we cannot template the password every run.
 - name: Track rclone credentials for config updates.
   no_log: true
-  register: rclone_shares_creds
+  register: shares_cached_creds
   ansible.builtin.copy:
     dest: /root/.config/rclone/smb-share.stamp
     mode: '0600'
     content: |
-      {{ rclone_shares_host }}
+      {{ shares_cached_host }}
       {{ tesseract_username }}
-      {{ rclone_shares_password | hash('sha256') }}
+      {{ shares_cached_password | hash('sha256') }}
 
 - name: Obscure the SMB password for rclone.  # noqa: no-handler
-  when: rclone_shares_creds is changed
+  when: shares_cached_creds is changed
   no_log: true
   changed_when: false
-  register: rclone_shares_obscured
+  register: shares_cached_obscured
   ansible.builtin.command:
     argv:
       - /usr/bin/rclone
       - obscure
-      - "{{ rclone_shares_password }}"
+      - "{{ shares_cached_password }}"
 
 - name: Generate rclone config.  # noqa: no-handler
-  when: rclone_shares_creds is changed
-  notify: restart rclone shares
+  when: shares_cached_creds is changed
+  notify: restart shares cached
   no_log: true
   ansible.builtin.template:
     src: rclone.conf.j2
@@ -132,38 +132,76 @@
     state: directory
     mode: '0755'
 
-- name: Make sure rclone shares path exists.
+- name: Make sure shares cached path exists.
   ansible.builtin.file:
-    path: "{{ rclone_shares_path }}"
+    path: "{{ shares_cached_path }}"
     state: directory
     mode: '0755'
 
 - name: Make sure mount points exist.
-  loop: "{{ rclone_shares_mounts }}"
+  loop: "{{ shares_cached_mounts }}"
   ansible.builtin.file:
-    path: "{{ rclone_shares_path }}/{{ item.name }}"
+    path: "{{ shares_cached_path }}/{{ item.name }}"
     state: directory
     mode: '0755'
 
-- name: Generate rclone share units.
+- name: Generate shares cached units.
   notify:
     - reload systemd
-    - restart rclone shares
-  loop: "{{ rclone_shares_mounts }}"
+    - restart shares cached
+  loop: "{{ shares_cached_mounts }}"
   ansible.builtin.template:
-    src: rclone-shares.service.j2
-    dest: "/etc/systemd/system/rclone-shares-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
+    src: shares-cached.service.j2
+    dest: "/etc/systemd/system/shares-cached-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
     owner: root
     group: root
     mode: '0644'
 
+- name: Find installed shares cached units.
+  ansible.builtin.find:
+    paths: /etc/systemd/system
+    patterns: shares-cached-*.service
+  register: shares_cached_installed_units
+
+- name: Determine leftover shares cached units.
+  ansible.builtin.set_fact:
+    shares_cached_leftover_units: "{{
+      shares_cached_installed_units.files
+      | map(attribute='path')
+      | map('basename')
+      | difference(
+          shares_cached_mounts
+          | map(attribute='name')
+          | map('lower')
+          | map('regex_replace', '[^a-z0-9]+', '-')
+          | map('regex_replace', '^', 'shares-cached-')
+          | map('regex_replace', '$', '.service')
+          | list
+        )
+    }}"
+
+- name: Stop leftover shares cached units.
+  loop: "{{ shares_cached_leftover_units }}"
+  notify: reload systemd
+  ansible.builtin.systemd:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+
+- name: Delete leftover shares cached unit files.
+  loop: "{{ shares_cached_leftover_units }}"
+  notify: reload systemd
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}"
+    state: absent
+
 - name: Flush handlers to make sure shares are mounted.
   ansible.builtin.meta: flush_handlers
 
-- name: Make sure rclone shares are started.
-  loop: "{{ rclone_shares_mounts }}"
+- name: Make sure shares cached are started.
+  loop: "{{ shares_cached_mounts }}"
   ansible.builtin.systemd:
-    name: "rclone-shares-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
+    name: "shares-cached-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
     state: started
     enabled: true
     daemon_reload: true

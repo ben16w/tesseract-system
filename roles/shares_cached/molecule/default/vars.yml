@@ -1,0 +1,8 @@
+---
+tesseract_username: tesseract
+shares_cached_host: 127.0.0.1
+shares_cached_path: /media/rclone
+shares_cached_password: password
+shares_cached_version: "1.76.1"
+shares_cached_mounts:
+  - name: public

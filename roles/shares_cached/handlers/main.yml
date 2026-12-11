@@ -1,0 +1,13 @@
+---
+
+- name: Reload systemd.
+  listen: reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Restart shares cached.
+  listen: restart shares cached
+  loop: "{{ shares_cached_mounts }}"
+  ansible.builtin.systemd:
+    name: "shares-cached-{{ item.name | lower | regex_replace('[^a-z0-9]+', '-') }}.service"
+    state: restarted

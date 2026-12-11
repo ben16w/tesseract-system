@@ -1,0 +1,36 @@
+[Unit]
+Description=rclone VFS-cached SMB mount for {{ item.name }}
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStartPre=/bin/mkdir -p {{ shares_cached_path }}/{{ item.name }}
+ExecStartPre=-/usr/bin/fusermount3 -uz {{ shares_cached_path }}/{{ item.name }}
+ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ shares_cached_path }}/{{ item.name }} \
+  --config /root/.config/rclone/rclone.conf \
+  --allow-other \
+  --uid {{ getent_passwd[tesseract_username][1] }} \
+  --gid {{ getent_passwd[tesseract_username][2] }} \
+  --umask {{ shares_cached_umask }} \
+  --file-perms {{ shares_cached_file_perms }} \
+  --dir-perms {{ shares_cached_dir_perms }} \
+{% if item.vfs_links | default(shares_cached_vfs_links) %}
+  --vfs-links \
+{% endif %}
+  --vfs-cache-mode {{ item.cache_mode | default(shares_cached_cache_mode) }} \
+  --vfs-cache-max-size {{ item.cache_max_size | default(shares_cached_cache_max_size) }} \
+  --vfs-cache-max-age {{ item.cache_max_age | default(shares_cached_cache_max_age) }} \
+  --vfs-read-ahead {{ item.vfs_read_ahead | default(shares_cached_vfs_read_ahead) }} \
+  --dir-cache-time {{ item.cache_dir_time | default(shares_cached_cache_dir_time) }} \
+  --cache-dir /var/cache/rclone \
+  --timeout {{ shares_cached_timeout }} \
+  --contimeout {{ shares_cached_contimeout }} \
+  --retries {{ shares_cached_retries }} \
+  --log-level INFO
+ExecStop=/usr/bin/fusermount3 -uz {{ shares_cached_path }}/{{ item.name }}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
