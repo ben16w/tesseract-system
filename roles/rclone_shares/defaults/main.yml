@@ -15,6 +15,8 @@ rclone_shares_cache_dir_time: 10m
 rclone_shares_vfs_read_ahead: 0
 
 rclone_shares_umask: "0022"
+rclone_shares_file_perms: "0755"
+rclone_shares_dir_perms: "0755"
 
 rclone_shares_timeout: 5m
 rclone_shares_contimeout: 1m
