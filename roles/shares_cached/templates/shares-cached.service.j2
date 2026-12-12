@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=notify
 ExecStartPre=/bin/mkdir -p {{ shares_cached_path }}/{{ item.name }}
+ExecStartPre=/bin/mkdir -p /var/cache/rclone/{{ item.name | lower }}
 ExecStartPre=-/usr/bin/fusermount3 -uz {{ shares_cached_path }}/{{ item.name }}
 ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ shares_cached_path }}/{{ item.name }} \
   --config /root/.config/rclone/rclone.conf \
@@ -23,7 +24,7 @@ ExecStart=/usr/bin/rclone mount smb-share:{{ item.name }} {{ shares_cached_path 
   --vfs-cache-max-age {{ item.cache_max_age | default(shares_cached_cache_max_age) }} \
   --vfs-read-ahead {{ item.vfs_read_ahead | default(shares_cached_vfs_read_ahead) }} \
   --dir-cache-time {{ item.cache_dir_time | default(shares_cached_cache_dir_time) }} \
-  --cache-dir /var/cache/rclone \
+  --cache-dir /var/cache/rclone/{{ item.name | lower }} \
   --timeout {{ shares_cached_timeout }} \
   --contimeout {{ shares_cached_contimeout }} \
   --retries {{ shares_cached_retries }} \
